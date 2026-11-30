@@ -2,13 +2,16 @@
 package com.yrdtaxi.controller;
 
 import com.yrdtaxi.model.Booking;
+import com.yrdtaxi.security.AuthUser;
 import com.yrdtaxi.service.BookingService;
 import com.yrdtaxi.service.InvoiceService;
 import com.yrdtaxi.service.WhatsAppService;
 
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -111,10 +114,21 @@ public class BookingController {
     }
 
     // BOOKINGS BY CUSTOMER EMAIL
+    // Customers may only list their own bookings; admins may list anyone's.
     @GetMapping("/customer/email/{email}")
-    public List<Booking> getBookingsByEmail(
-            @PathVariable String email) {
-        return bookingService.getBookingsByEmail(email);
+    public ResponseEntity<?> getBookingsByEmail(
+            @PathVariable String email,
+            HttpServletRequest request) {
+
+        AuthUser user = AuthUser.from(request);
+
+        if (user == null
+                || (!user.isAdmin() && !email.trim().equalsIgnoreCase(user.email()))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You can only view your own bookings");
+        }
+
+        return ResponseEntity.ok(bookingService.getBookingsByEmail(email.trim()));
     }
 
     // BOOKINGS BY STATUS
