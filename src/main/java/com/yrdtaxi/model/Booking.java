@@ -5,6 +5,9 @@ import lombok.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.ToString;
+import lombok.EqualsAndHashCode;
 
 @Entity
 @Table(name = "bookings")
@@ -172,14 +175,19 @@ public class Booking {
 	}
 
 	// 🚕 Driver
-    @ManyToOne
-    @JoinColumn(name = "driver_id")
-    private Driver driver;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "driver_id")
+	@ToString.Exclude
+	@EqualsAndHashCode.Exclude
+	private Driver driver;
 
-    // 👤 User
-    @ManyToOne
-    @JoinColumn(name = "user_id")
-    private User user;
+	// 👤 User
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "user_id")
+	@JsonIgnore
+	@ToString.Exclude
+	@EqualsAndHashCode.Exclude
+	private User user;
 
 	public Long getId() {
 		return id;

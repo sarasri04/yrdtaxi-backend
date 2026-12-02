@@ -59,15 +59,40 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         return true;
     }
 
-    private AuthUser readUser(HttpServletRequest request) {
-        String header = request.getHeader("Authorization");
 
-        if (header == null || !header.startsWith(BEARER)) {
-            return null;
-        }
+private AuthUser readUser(HttpServletRequest request) {
+    String header = request.getHeader("Authorization");
 
-        return jwtService.parse(header.substring(BEARER.length()).trim());
+    if (header == null || !header.startsWith(BEARER)) {
+        return null;
     }
+
+    AuthUser user = jwtService.parse(
+            header.substring(BEARER.length()).trim()
+    );
+
+    if (user == null || user.role() == null) {
+        return null;
+    }
+
+    String role = user.role().trim().toUpperCase();
+
+    if ("USER".equals(role)) {
+        role = "CUSTOMER";
+    }
+
+    if (!Set.of("ADMIN", "DRIVER", "CUSTOMER").contains(role)) {
+        return null;
+    }
+
+    return new AuthUser(
+            user.id(),
+            user.email(),
+            user.name(),
+            role
+    );
+}
+
 
     private static boolean reject(HttpServletResponse response, HttpStatus status, String message)
             throws IOException {

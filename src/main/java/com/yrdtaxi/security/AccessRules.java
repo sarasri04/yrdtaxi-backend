@@ -1,3 +1,4 @@
+
 package com.yrdtaxi.security;
 
 import org.springframework.http.server.PathContainer;
@@ -7,42 +8,64 @@ import org.springframework.web.util.pattern.PathPatternParser;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Who may call which API endpoint. Rules are checked top to bottom and the
- * first match wins. Any /api path that matches no rule is ADMIN-only.
- */
 public final class AccessRules {
 
-    /** Empty role set = public, no login needed. */
+    // Empty set means public access
     public static final Set<String> PUBLIC = Set.of();
 
-    private static final Set<String> CUSTOMER = Set.of("CUSTOMER", "ADMIN");
-    private static final Set<String> DRIVER = Set.of("DRIVER", "ADMIN");
-    public static final Set<String> ADMIN = Set.of("ADMIN");
+    private static final Set<String> CUSTOMER =
+            Set.of("CUSTOMER", "ADMIN");
 
-    private record Rule(String method, PathPattern pattern, Set<String> roles) {
+    private static final Set<String> DRIVER =
+            Set.of("DRIVER", "ADMIN");
+
+    public static final Set<String> ADMIN =
+            Set.of("ADMIN");
+
+    private record Rule(
+            String method,
+            PathPattern pattern,
+            Set<String> roles) {
+
         boolean matches(String requestMethod, PathContainer path) {
-            return (method == null || method.equalsIgnoreCase(requestMethod))
+            return (method == null ||
+                    method.equalsIgnoreCase(requestMethod))
                     && pattern.matches(path);
         }
     }
 
-    private static Rule rule(String method, String pattern, Set<String> roles) {
-        return new Rule(method, PathPatternParser.defaultInstance.parse(pattern), roles);
+    private static Rule rule(
+            String method,
+            String pattern,
+            Set<String> roles) {
+
+        return new Rule(
+                method,
+                PathPatternParser.defaultInstance.parse(pattern),
+                roles
+        );
     }
 
     private static final List<Rule> RULES = List.of(
 
-            // ---------- PUBLIC (guest booking + payment flow) ----------
+            // PUBLIC APIs
             rule(null, "/api/auth/**", PUBLIC),
+            rule("GET", "/api/bookings/test", PUBLIC),
+
+            // Guest booking (if guest booking is enabled)
             rule("POST", "/api/bookings", PUBLIC),
-            // Opened with window.open() by the frontend, which cannot send a token.
-            rule("GET", "/api/bookings/{id}/invoice/pdf", PUBLIC),
+
+            // Public bank details
             rule("GET", "/api/bank-details", PUBLIC),
             rule("GET", "/api/bank-details/{id}", PUBLIC),
+
+            // Payment endpoints
             rule("POST", "/api/payments/create-order", PUBLIC),
             rule("POST", "/api/payments/verify", PUBLIC),
             rule("POST", "/api/payments/bank-transfer", PUBLIC),
+            rule("POST", "/api/payments/webhook/**", PUBLIC),
+
+            // Public information
             rule("GET", "/api/coupons/apply", PUBLIC),
             rule("GET", "/api/routes", PUBLIC),
             rule("GET", "/api/routes/search", PUBLIC),
@@ -51,35 +74,46 @@ public final class AccessRules {
             rule("GET", "/api/drivers/{id}/location", PUBLIC),
             rule("GET", "/api/drivers/{id}/rating", PUBLIC),
 
-            // ---------- CUSTOMER (and ADMIN) ----------
+            // CUSTOMER AND ADMIN
             rule("GET", "/api/bookings/customer/**", CUSTOMER),
             rule("GET", "/api/bookings/{id}/invoice", CUSTOMER),
             rule("PUT", "/api/bookings/{id}/cancel", CUSTOMER),
             rule("POST", "/api/ratings", CUSTOMER),
 
-            // ---------- DRIVER (and ADMIN) ----------
+            // DRIVER AND ADMIN
             rule("GET", "/api/drivers/{id}/bookings", DRIVER),
             rule("GET", "/api/drivers/{id}/completed-trips", DRIVER),
             rule("GET", "/api/drivers/{id}/earnings", DRIVER),
+
             rule("PUT", "/api/drivers/{id}/online", DRIVER),
             rule("PUT", "/api/drivers/{id}/offline", DRIVER),
             rule("PUT", "/api/drivers/{id}/availability", DRIVER),
+
             rule("POST", "/api/drivers/location", DRIVER),
-            rule("PUT", "/api/bookings/{id}/accept", DRIVER),
+
             rule("PUT", "/api/bookings/{id}/driver-accept", DRIVER),
             rule("PUT", "/api/bookings/{id}/driver-reject", DRIVER),
             rule("PUT", "/api/bookings/{id}/driver-reached", DRIVER),
             rule("PUT", "/api/bookings/{id}/verify-otp", DRIVER),
             rule("PUT", "/api/bookings/{id}/start", DRIVER),
-            rule("PUT", "/api/bookings/{id}/complete", DRIVER)
+            rule("PUT", "/api/bookings/{id}/complete", DRIVER),
 
-            // ---------- everything else under /api → ADMIN ----------
+            // ADMIN ONLY
+            rule("GET", "/api/bookings", ADMIN),
+            rule("GET", "/api/bookings/{id}", ADMIN),
+            rule("GET", "/api/bookings/status/**", ADMIN),
+            rule("GET", "/api/bookings/analytics/**", ADMIN),
+            rule("GET", "/api/bookings/{id}/invoice/pdf", ADMIN),
+            rule("PUT", "/api/bookings/{id}/accept", ADMIN)
     );
 
     private AccessRules() {
     }
 
-    public static Set<String> rolesFor(String method, String path) {
+    public static Set<String> rolesFor(
+            String method,
+            String path) {
+
         PathContainer container = PathContainer.parsePath(path);
 
         for (Rule rule : RULES) {
@@ -88,6 +122,8 @@ public final class AccessRules {
             }
         }
 
+        // Any unmatched API endpoint is ADMIN-only
         return ADMIN;
     }
 }
+

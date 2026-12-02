@@ -3,6 +3,7 @@ package com.yrdtaxi.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Data
@@ -15,6 +16,7 @@ public class User {
 
     private String name;
     private String email;
+    @JsonIgnore
     private String password;
     private String role;
 	public Long getId() {

@@ -6,6 +6,10 @@ import java.time.LocalDateTime;
 import jakarta.persistence.*;
 import lombok.*;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.ToString;
+import lombok.EqualsAndHashCode;
+
 @Entity
 @Data
 public class Driver {
@@ -25,7 +29,9 @@ public class Driver {
 
     private LocalDateTime lastSeen;
     
-    @OneToOne(mappedBy = "driver")
+    @OneToOne(mappedBy = "driver", fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Vehicle vehicle;
     
 	public Vehicle getVehicle() {

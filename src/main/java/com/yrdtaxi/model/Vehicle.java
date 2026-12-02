@@ -3,6 +3,9 @@ package com.yrdtaxi.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.ToString;
+import lombok.EqualsAndHashCode;
 
 @Entity
 @Data
@@ -36,8 +39,11 @@ public class Vehicle {
 
     private String vehicleStatus; // ACTIVE, SERVICE, INACTIVE
 
-    @OneToOne
-    @JoinColumn(name="driver_id")
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "driver_id")
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Driver driver;
 
 	public Long getId() {
