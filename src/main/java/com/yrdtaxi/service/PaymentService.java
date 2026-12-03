@@ -110,9 +110,8 @@ public class PaymentService {
         );
 
 
-        // Update booking
-        booking.setPaid(true);
-        booking.setStatus("PAID");
+        // Update booking (ride is COMPLETED here, so status becomes PAID)
+        markPaid(booking);
 
         bookingRepo.save(booking);
 
@@ -362,10 +361,24 @@ public class PaymentService {
 
 
         // Update booking
-        booking.setPaid(true);
-        booking.setStatus("PAID");
+        markPaid(booking);
 
         bookingRepo.save(booking);
+    }
+
+    /**
+     * Marks a booking paid. The trip status only becomes PAID when the ride
+     * is already COMPLETED: a prepaid trip must keep its status
+     * (DRIVER_ASSIGNED, ACCEPTED, ...) so the driver can still run it.
+     * completeRide() sets PAID for prepaid trips when they finish.
+     */
+    private static void markPaid(Booking booking) {
+
+        booking.setPaid(true);
+
+        if ("COMPLETED".equals(booking.getStatus())) {
+            booking.setStatus("PAID");
+        }
     }
 
 
@@ -451,6 +464,18 @@ public class PaymentService {
     // 6. GET PENDING PAYMENTS
     // GET /api/payments/pending
     // =========================================================
+    /** All payments, newest first (admin billing). */
+    public List<Payment> getAllPayments() {
+
+        List<Payment> payments = new java.util.ArrayList<>(paymentRepo.findAll());
+
+        payments.sort(java.util.Comparator.comparing(
+                Payment::getPaymentTime,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+
+        return payments;
+    }
+
     public List<Payment> getPendingPayments() {
 
         return paymentRepo.findByPaymentStatus(
@@ -514,8 +539,7 @@ public class PaymentService {
         Booking booking =
                 payment.getBooking();
 
-        booking.setPaid(true);
-        booking.setStatus("PAID");
+        markPaid(booking);
 
         bookingRepo.save(booking);
 

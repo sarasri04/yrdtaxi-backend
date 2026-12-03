@@ -6,10 +6,23 @@ import lombok.Data;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.ToString;
 import lombok.EqualsAndHashCode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 @Entity
 @Data
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Vehicle {
+
+    /** Cab category used for booking & pricing: SWIFT, DZIRE, SUV, ERTIGA. */
+    private String cabType;
+
+    public String getCabType() {
+        return cabType;
+    }
+
+    public void setCabType(String cabType) {
+        this.cabType = cabType;
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

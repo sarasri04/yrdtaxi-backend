@@ -12,6 +12,7 @@ import lombok.EqualsAndHashCode;
 
 @Entity
 @Data
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Driver {
 
     @Id
@@ -20,6 +21,15 @@ public class Driver {
 
     private String name;
     private String phone;
+    private String licenseNumber;
+
+    public String getLicenseNumber() {
+        return licenseNumber;
+    }
+
+    public void setLicenseNumber(String licenseNumber) {
+        this.licenseNumber = licenseNumber;
+    }
     private boolean available;
     private Boolean online = false;
 
@@ -28,7 +38,24 @@ public class Driver {
     private Double currentLng = 0.0;
 
     private LocalDateTime lastSeen;
-    
+
+    /**
+     * The login account (users.id) of this driver. Set automatically the
+     * first time a DRIVER user opens GET /api/drivers/me; for drivers created
+     * by an admin, link it in SQL. Hidden from JSON (bookings embed the driver).
+     */
+    @JsonIgnore
+    @Column(unique = true)
+    private Long userId;
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
+
     @OneToOne(mappedBy = "driver", fetch = FetchType.LAZY)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude

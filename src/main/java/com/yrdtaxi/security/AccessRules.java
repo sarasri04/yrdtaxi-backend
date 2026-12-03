@@ -77,10 +77,14 @@ public final class AccessRules {
             // CUSTOMER AND ADMIN
             rule("GET", "/api/bookings/customer/**", CUSTOMER),
             rule("GET", "/api/bookings/{id}/invoice", CUSTOMER),
+            // controller checks a customer only gets their own invoice (by email)
+            rule("GET", "/api/bookings/{id}/invoice/pdf", CUSTOMER),
             rule("PUT", "/api/bookings/{id}/cancel", CUSTOMER),
             rule("POST", "/api/ratings", CUSTOMER),
 
             // DRIVER AND ADMIN
+            // (controllers also check a DRIVER only touches their own record/trips)
+            rule("GET", "/api/drivers/me", DRIVER),
             rule("GET", "/api/drivers/{id}/bookings", DRIVER),
             rule("GET", "/api/drivers/{id}/completed-trips", DRIVER),
             rule("GET", "/api/drivers/{id}/earnings", DRIVER),
@@ -103,8 +107,11 @@ public final class AccessRules {
             rule("GET", "/api/bookings/{id}", ADMIN),
             rule("GET", "/api/bookings/status/**", ADMIN),
             rule("GET", "/api/bookings/analytics/**", ADMIN),
-            rule("GET", "/api/bookings/{id}/invoice/pdf", ADMIN),
-            rule("PUT", "/api/bookings/{id}/accept", ADMIN)
+            rule("PUT", "/api/bookings/{id}/accept", ADMIN),
+            // Also ADMIN by default (not listed): /api/admin/**, /api/vehicles/**,
+            // POST/PUT/DELETE /api/drivers/{id}, GET /api/payments,
+            // PUT /api/bookings/{id}/assign, PUT /api/bookings/{id}/confirmation-sent
+            rule("GET", "/api/admin/**", ADMIN)
     );
 
     private AccessRules() {

@@ -181,6 +181,32 @@ public class Booking {
 	@EqualsAndHashCode.Exclude
 	private Driver driver;
 
+	// 🚗 Car assigned by admin for this trip (picked per booking)
+	@ManyToOne(fetch = FetchType.EAGER)
+	@JoinColumn(name = "vehicle_id")
+	@ToString.Exclude
+	@EqualsAndHashCode.Exclude
+	private Vehicle vehicle;
+
+	// When the admin last sent the booking confirmation to the customer
+	private LocalDateTime confirmationSentAt;
+
+	public Vehicle getVehicle() {
+		return vehicle;
+	}
+
+	public void setVehicle(Vehicle vehicle) {
+		this.vehicle = vehicle;
+	}
+
+	public LocalDateTime getConfirmationSentAt() {
+		return confirmationSentAt;
+	}
+
+	public void setConfirmationSentAt(LocalDateTime confirmationSentAt) {
+		this.confirmationSentAt = confirmationSentAt;
+	}
+
 	// 👤 User
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "user_id")

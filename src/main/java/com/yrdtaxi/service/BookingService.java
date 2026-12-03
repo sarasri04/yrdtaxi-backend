@@ -1,13 +1,16 @@
 package com.yrdtaxi.service;
 
+import com.yrdtaxi.exception.ApiException;
 import com.yrdtaxi.model.Booking;
 import com.yrdtaxi.model.Driver;
 import com.yrdtaxi.repository.BookingRepository;
 import com.yrdtaxi.repository.DriverRepository;
+import com.yrdtaxi.security.AuthUser;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -573,21 +576,17 @@ public class BookingService {
     // ============================================================
 
     public Booking startRide(
-            Long bookingId
+            Long bookingId,
+            AuthUser caller
     ) {
 
         Booking booking =
-                bookingRepo.findById(bookingId)
-                        .orElseThrow(
-                                () -> new RuntimeException(
-                                        "Booking not found"
-                                )
-                        );
+                getDriverTrip(bookingId, caller, "DRIVER_REACHED");
 
         if (!Boolean.TRUE.equals(
                 booking.getOtpVerified())) {
 
-            throw new RuntimeException(
+            throw ApiException.conflict(
                     "Please verify Ride OTP before starting the ride."
             );
         }
@@ -607,26 +606,27 @@ public class BookingService {
     // ============================================================
 
     public Booking completeRide(
-            Long bookingId
+            Long bookingId,
+            AuthUser caller
     ) {
 
         Booking booking =
-                bookingRepo.findById(bookingId)
-                        .orElseThrow(
-                                () -> new RuntimeException(
-                                        "Booking not found"
-                                )
-                        );
+                getDriverTrip(bookingId, caller, "STARTED");
 
         if (!Boolean.TRUE.equals(
                 booking.getOtpVerified())) {
 
-            throw new RuntimeException(
+            throw ApiException.conflict(
                     "Please verify Ride OTP before completing the ride."
             );
         }
 
-        booking.setStatus("COMPLETED");
+        // Prepaid trips end as PAID; others wait for payment as COMPLETED.
+        booking.setStatus(
+                Boolean.TRUE.equals(booking.getPaid())
+                        ? "PAID"
+                        : "COMPLETED"
+        );
 
         booking.setEndTime(
                 LocalDateTime.now()
@@ -727,11 +727,14 @@ public class BookingService {
     }
 
 
+    // Revenue = every paid booking. Uses the paid flag, because a prepaid
+    // trip keeps its trip status (DRIVER_ASSIGNED, STARTED, ...) until it ends.
     public double getTotalRevenue() {
 
         return bookingRepo
-                .findByStatus("PAID")
+                .findAll()
                 .stream()
+                .filter(b -> Boolean.TRUE.equals(b.getPaid()))
                 .mapToDouble(
                         Booking::getTotalFare
                 )
@@ -791,7 +794,9 @@ public class BookingService {
                 booking.getTotalFare() + "\n" +
 
                 "Payment Status: " +
-                booking.getStatus();
+                (Boolean.TRUE.equals(booking.getPaid())
+                        ? "PAID"
+                        : "PENDING");
     }
 
 
@@ -799,17 +804,62 @@ public class BookingService {
     // DRIVER ACCEPT
     // ============================================================
 
-    public Booking driverAcceptBooking(
-            Long bookingId
+    /**
+     * Loads a booking for a driver action: the caller must be the assigned
+     * driver (admins may act on any booking) and the booking must be in one
+     * of the allowed statuses.
+     */
+    private Booking getDriverTrip(
+            Long bookingId,
+            AuthUser caller,
+            String... allowedStatuses
     ) {
 
         Booking booking =
                 bookingRepo.findById(bookingId)
                         .orElseThrow(
-                                () -> new RuntimeException(
+                                () -> ApiException.notFound(
                                         "Booking not found"
                                 )
                         );
+
+        if (caller == null || !caller.isAdmin()) {
+
+            if (booking.getDriver() == null) {
+                throw ApiException.forbidden(
+                        "This trip is not assigned to you"
+                );
+            }
+
+            try {
+                driverService.checkOwner(caller, booking.getDriver());
+            } catch (ApiException e) {
+                throw ApiException.forbidden(
+                        "This trip is not assigned to you"
+                );
+            }
+        }
+
+        if (!Arrays.asList(allowedStatuses)
+                .contains(booking.getStatus())) {
+
+            throw ApiException.conflict(
+                    "Not allowed: trip #" + booking.getId()
+                            + " is " + booking.getStatus()
+                            + ". Refresh the page."
+            );
+        }
+
+        return booking;
+    }
+
+    public Booking driverAcceptBooking(
+            Long bookingId,
+            AuthUser caller
+    ) {
+
+        Booking booking =
+                getDriverTrip(bookingId, caller, "DRIVER_ASSIGNED");
 
         booking.setStatus("ACCEPTED");
 
@@ -824,16 +874,12 @@ public class BookingService {
     // ============================================================
 
     public Booking driverRejectBooking(
-            Long bookingId
+            Long bookingId,
+            AuthUser caller
     ) {
 
         Booking booking =
-                bookingRepo.findById(bookingId)
-                        .orElseThrow(
-                                () -> new RuntimeException(
-                                        "Booking not found"
-                                )
-                        );
+                getDriverTrip(bookingId, caller, "DRIVER_ASSIGNED");
 
         Driver driver =
                 booking.getDriver();
@@ -858,13 +904,14 @@ public class BookingService {
     // ============================================================
 
     public Booking cancelRide(
-            Long bookingId
+            Long bookingId,
+            AuthUser caller
     ) {
 
         Booking booking =
                 bookingRepo.findById(bookingId)
                         .orElseThrow(
-                                () -> new RuntimeException(
+                                () -> ApiException.notFound(
                                         "Booking not found"
                                 )
                         );
@@ -874,10 +921,24 @@ public class BookingService {
                 || "COMPLETED".equals(
                 booking.getStatus())
                 || "PAID".equals(
+                booking.getStatus())
+                || "CANCELLED".equals(
                 booking.getStatus())) {
 
-            throw new RuntimeException(
-                    "Trip already started/completed. Cannot cancel."
+            throw ApiException.conflict(
+                    "Trip is " + booking.getStatus() + ". Cannot cancel."
+            );
+        }
+
+        // Paid trips used to be blocked via status PAID; payment no longer
+        // changes the trip status, so check the paid flag instead.
+        // Admin may still cancel a paid booking (refund is handled manually).
+        boolean admin = caller != null && caller.isAdmin();
+
+        if (!admin && Boolean.TRUE.equals(booking.getPaid())) {
+
+            throw ApiException.conflict(
+                    "Booking is already paid. Please contact YRD TAXI support to cancel."
             );
         }
 
@@ -903,22 +964,18 @@ public class BookingService {
 
     public Booking verifyRideOtp(
             Long bookingId,
-            String otp
+            String otp,
+            AuthUser caller
     ) {
 
         Booking booking =
-                bookingRepo.findById(bookingId)
-                        .orElseThrow(
-                                () -> new RuntimeException(
-                                        "Booking not found"
-                                )
-                        );
+                getDriverTrip(bookingId, caller, "DRIVER_REACHED");
 
         if (otp == null
                 || !otp.trim().equals(
                 booking.getRideOtp())) {
 
-            throw new RuntimeException(
+            throw ApiException.badRequest(
                     "Invalid OTP"
             );
         }
@@ -934,16 +991,12 @@ public class BookingService {
     // ============================================================
 
     public Booking driverReached(
-            Long bookingId
+            Long bookingId,
+            AuthUser caller
     ) {
 
         Booking booking =
-                bookingRepo.findById(bookingId)
-                        .orElseThrow(
-                                () -> new RuntimeException(
-                                        "Booking not found"
-                                )
-                        );
+                getDriverTrip(bookingId, caller, "ACCEPTED");
 
         booking.setStatus(
                 "DRIVER_REACHED"

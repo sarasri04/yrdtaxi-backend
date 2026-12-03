@@ -53,6 +53,16 @@ public class PaymentController {
 
 
     // =========================================================
+    // ALL PAYMENTS (ADMIN billing)
+    // GET /api/payments
+    // =========================================================
+    @GetMapping
+    public java.util.List<Payment> getAllPayments() {
+        return paymentService.getAllPayments();
+    }
+
+
+    // =========================================================
     // 2. GET PAYMENT BY ID
     // GET /api/payments/{id}
     // =========================================================

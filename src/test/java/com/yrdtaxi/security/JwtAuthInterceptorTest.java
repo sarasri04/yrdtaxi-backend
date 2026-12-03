@@ -40,7 +40,35 @@ class JwtAuthInterceptorTest {
         assertEquals(200, call("POST", "/api/payments/create-order", null));
         assertEquals(200, call("GET", "/api/bank-details", null));
         assertEquals(200, call("GET", "/api/coupons/apply", null));
-        assertEquals(200, call("GET", "/api/bookings/5/invoice/pdf", null));
+    }
+
+    @Test
+    void invoicePdfNeedsCustomerOrAdminLogin() throws Exception {
+        assertEquals(401, call("GET", "/api/bookings/5/invoice/pdf", null));
+        assertEquals(200, call("GET", "/api/bookings/5/invoice/pdf", tokenFor("CUSTOMER")));
+        assertEquals(200, call("GET", "/api/bookings/5/invoice/pdf", tokenFor("ADMIN")));
+        assertEquals(403, call("GET", "/api/bookings/5/invoice/pdf", tokenFor("DRIVER")));
+    }
+
+    @Test
+    void adminBusinessEndpointsAreAdminOnly() throws Exception {
+        for (String[] req : new String[][] {
+                {"GET", "/api/admin/summary"},
+                {"GET", "/api/admin/fleet"},
+                {"GET", "/api/admin/customers"},
+                {"POST", "/api/vehicles"},
+                {"PUT", "/api/vehicles/3"},
+                {"POST", "/api/drivers"},
+                {"PUT", "/api/drivers/3"},
+                {"DELETE", "/api/drivers/3"},
+                {"GET", "/api/payments"},
+                {"PUT", "/api/bookings/5/assign"},
+                {"PUT", "/api/bookings/5/confirmation-sent"},
+        }) {
+            assertEquals(200, call(req[0], req[1], tokenFor("ADMIN")), req[1]);
+            assertEquals(403, call(req[0], req[1], tokenFor("CUSTOMER")), req[1]);
+            assertEquals(403, call(req[0], req[1], tokenFor("DRIVER")), req[1]);
+        }
     }
 
     @Test

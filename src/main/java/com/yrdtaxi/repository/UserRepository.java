@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 	User findByEmail(String email);
+
+	java.util.List<User> findByRole(String role);
 }
 
 

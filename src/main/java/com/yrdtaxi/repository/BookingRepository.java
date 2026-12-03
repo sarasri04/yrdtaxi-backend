@@ -22,7 +22,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
 	    List<Booking> findByCustomerEmail(String customerEmail);
 
-	    List<Booking> findByStatus(String status);  
+	    List<Booking> findByStatus(String status);
+
+	    List<Booking> findByStatusIn(java.util.Collection<String> statuses);
+
+	    boolean existsByDriver(Driver driver);
+
+	    boolean existsByVehicle(com.yrdtaxi.model.Vehicle vehicle);
 }
 
 

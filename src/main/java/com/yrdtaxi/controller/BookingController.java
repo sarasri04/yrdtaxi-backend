@@ -1,8 +1,10 @@
 
 package com.yrdtaxi.controller;
 
+import com.yrdtaxi.dto.AssignRequest;
 import com.yrdtaxi.model.Booking;
 import com.yrdtaxi.security.AuthUser;
+import com.yrdtaxi.service.AdminService;
 import com.yrdtaxi.service.BookingService;
 import com.yrdtaxi.service.InvoiceService;
 import com.yrdtaxi.service.WhatsAppService;
@@ -29,6 +31,9 @@ public class BookingController {
 
     @Autowired
     private InvoiceService invoiceService;
+
+    @Autowired
+    private AdminService adminService;
 
     // CREATE BOOKING + AUTOMATIC ADMIN WHATSAPP MESSAGE
     @PostMapping
@@ -85,20 +90,32 @@ public class BookingController {
 
     // START RIDE
     @PutMapping("/{id}/start")
-    public Booking startRide(@PathVariable Long id) {
-        return bookingService.startRide(id);
+    public Booking startRide(@PathVariable Long id, HttpServletRequest request) {
+        return bookingService.startRide(id, AuthUser.from(request));
     }
 
     // COMPLETE RIDE
     @PutMapping("/{id}/complete")
-    public Booking completeRide(@PathVariable Long id) {
-        return bookingService.completeRide(id);
+    public Booking completeRide(@PathVariable Long id, HttpServletRequest request) {
+        return bookingService.completeRide(id, AuthUser.from(request));
     }
 
-    // CANCEL RIDE
+    // CANCEL RIDE (customer: not once paid; admin: any trip not yet started)
     @PutMapping("/{id}/cancel")
-    public Booking cancelRide(@PathVariable Long id) {
-        return bookingService.cancelRide(id);
+    public Booking cancelRide(@PathVariable Long id, HttpServletRequest request) {
+        return bookingService.cancelRide(id, AuthUser.from(request));
+    }
+
+    // ADMIN: assign / change driver + car  { driverId, vehicleId }
+    @PutMapping("/{id}/assign")
+    public Booking assign(@PathVariable Long id, @RequestBody AssignRequest body) {
+        return adminService.assign(id, body.driverId(), body.vehicleId());
+    }
+
+    // ADMIN: record that the confirmation was shared with the customer
+    @PutMapping("/{id}/confirmation-sent")
+    public Booking confirmationSent(@PathVariable Long id) {
+        return adminService.markConfirmationSent(id);
     }
 
     // TEST API
@@ -165,11 +182,22 @@ public class BookingController {
     }
 
     // DOWNLOAD INVOICE PDF
+    // Customers only for their own bookings (same email as their account).
     @GetMapping("/{id}/invoice/pdf")
     public ResponseEntity<byte[]> getInvoicePdf(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            HttpServletRequest request) {
 
         Booking booking = bookingService.getBookingById(id);
+
+        AuthUser user = AuthUser.from(request);
+        if (user == null
+                || (!user.isAdmin()
+                    && (booking.getCustomerEmail() == null
+                        || !booking.getCustomerEmail().trim().equalsIgnoreCase(user.email())))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         byte[] pdf = invoiceService.generateInvoicePdf(booking);
 
         return ResponseEntity.ok()
@@ -181,30 +209,34 @@ public class BookingController {
                 .body(pdf);
     }
 
-    // DRIVER ACCEPT
+    // DRIVER ACTIONS: caller must be the assigned driver (or admin) and the
+    // booking must be in the right status, else 403 / 409 with {message}.
+
+    // DRIVER ACCEPT (DRIVER_ASSIGNED -> ACCEPTED)
     @PutMapping("/{id}/driver-accept")
-    public Booking driverAccept(@PathVariable Long id) {
-        return bookingService.driverAcceptBooking(id);
+    public Booking driverAccept(@PathVariable Long id, HttpServletRequest request) {
+        return bookingService.driverAcceptBooking(id, AuthUser.from(request));
     }
 
-    // DRIVER REJECT
+    // DRIVER REJECT (DRIVER_ASSIGNED -> REQUESTED, driver removed)
     @PutMapping("/{id}/driver-reject")
-    public Booking driverReject(@PathVariable Long id) {
-        return bookingService.driverRejectBooking(id);
+    public Booking driverReject(@PathVariable Long id, HttpServletRequest request) {
+        return bookingService.driverRejectBooking(id, AuthUser.from(request));
     }
 
-    // VERIFY RIDE OTP
+    // VERIFY RIDE OTP (only when DRIVER_REACHED)
     @PutMapping("/{id}/verify-otp")
     public Booking verifyRideOtp(
             @PathVariable Long id,
-            @RequestParam String otp) {
-        return bookingService.verifyRideOtp(id, otp);
+            @RequestParam String otp,
+            HttpServletRequest request) {
+        return bookingService.verifyRideOtp(id, otp, AuthUser.from(request));
     }
 
-    // DRIVER REACHED
+    // DRIVER REACHED (ACCEPTED -> DRIVER_REACHED)
     @PutMapping("/{id}/driver-reached")
-    public Booking driverReached(@PathVariable Long id) {
-        return bookingService.driverReached(id);
+    public Booking driverReached(@PathVariable Long id, HttpServletRequest request) {
+        return bookingService.driverReached(id, AuthUser.from(request));
     }
 }
 
