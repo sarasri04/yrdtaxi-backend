@@ -187,9 +187,28 @@ class DriverTripFlowTest {
     @Test
     void paidBookingCannotBeCancelled() {
         Booking b = booking("DRIVER_ASSIGNED");
+        b.setCustomerEmail("c@example.com");
         b.setPaid(true);
 
         assertEquals(HttpStatus.CONFLICT, statusOf(() -> bookingService.cancelRide(100L, new AuthUser(20L, "c@example.com", "Cust", "CUSTOMER"))));
+    }
+
+    @Test
+    void customerCannotCancelSomeoneElsesBooking() {
+        Booking b = booking("REQUESTED");
+        b.setCustomerEmail("someone@example.com");
+
+        assertEquals(HttpStatus.FORBIDDEN, statusOf(() -> bookingService.cancelRide(100L, new AuthUser(20L, "c@example.com", "Cust", "CUSTOMER"))));
+        assertEquals("REQUESTED", b.getStatus());
+    }
+
+    @Test
+    void customerCanAccessOnlyOwnBookings() {
+        AuthUser cust = new AuthUser(20L, "c@example.com", "Cust", "CUSTOMER");
+        assertTrue(cust.canAccessBooking(" C@Example.com "));
+        assertFalse(cust.canAccessBooking("someone@example.com"));
+        assertFalse(cust.canAccessBooking(null));
+        assertTrue(admin.canAccessBooking("someone@example.com"));
     }
 
     // ---------- earnings ----------

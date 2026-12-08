@@ -916,6 +916,11 @@ public class BookingService {
                                 )
                         );
 
+        // Customers may only cancel their own bookings.
+        if (caller == null || !caller.canAccessBooking(booking.getCustomerEmail())) {
+            throw ApiException.forbidden("You can only cancel your own bookings");
+        }
+
         if ("STARTED".equals(
                 booking.getStatus())
                 || "COMPLETED".equals(

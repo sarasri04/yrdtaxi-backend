@@ -3,10 +3,12 @@ package com.yrdtaxi.controller;
 
 import com.yrdtaxi.dto.RatingRequest;
 import com.yrdtaxi.model.Rating;
+import com.yrdtaxi.security.AuthUser;
 import com.yrdtaxi.service.RatingService;
 
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,8 +20,8 @@ public class RatingController {
     private RatingService service;
 
     @PostMapping
-    public Rating save(@RequestBody RatingRequest request) {
-        return service.save(request);
+    public Rating save(@RequestBody RatingRequest request, HttpServletRequest http) {
+        return service.save(request, AuthUser.from(http));
     }
 
     @GetMapping("/driver/{driverId}")

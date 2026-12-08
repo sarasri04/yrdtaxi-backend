@@ -37,7 +37,14 @@ public class BookingController {
 
     // CREATE BOOKING + AUTOMATIC ADMIN WHATSAPP MESSAGE
     @PostMapping
-    public Booking createBooking(@RequestBody Booking booking) {
+    public Booking createBooking(@RequestBody Booking booking, HttpServletRequest request) {
+
+        // A logged-in customer's booking is always linked to their account email,
+        // so it appears in (and only in) their own My Bookings / Invoices.
+        AuthUser caller = AuthUser.from(request);
+        if (caller != null && "CUSTOMER".equals(caller.role()) && caller.email() != null) {
+            booking.setCustomerEmail(caller.email().trim());
+        }
 
         // Save booking first
         Booking savedBooking = bookingService.createBooking(booking);
@@ -125,10 +132,20 @@ public class BookingController {
     }
 
     // BOOKINGS BY CUSTOMER PHONE
+    // Admin only: a phone number doesn't prove who owns a booking, so a customer
+    // could otherwise list other people's bookings by trying numbers.
     @GetMapping("/customer/phone/{phone}")
-    public List<Booking> getBookingsByPhone(
-            @PathVariable String phone) {
-        return bookingService.getBookingsByPhone(phone);
+    public ResponseEntity<?> getBookingsByPhone(
+            @PathVariable String phone,
+            HttpServletRequest request) {
+
+        AuthUser user = AuthUser.from(request);
+        if (user == null || !user.isAdmin()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You can only view your own bookings");
+        }
+
+        return ResponseEntity.ok(bookingService.getBookingsByPhone(phone));
     }
 
     // BOOKINGS BY CUSTOMER EMAIL
@@ -140,8 +157,7 @@ public class BookingController {
 
         AuthUser user = AuthUser.from(request);
 
-        if (user == null
-                || (!user.isAdmin() && !email.trim().equalsIgnoreCase(user.email()))) {
+        if (user == null || !user.canAccessBooking(email)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body("You can only view your own bookings");
         }
@@ -176,9 +192,20 @@ public class BookingController {
     }
 
     // INVOICE
+    // Customers only for their own bookings (same email as their account).
     @GetMapping("/{id}/invoice")
-    public String getInvoice(@PathVariable Long id) {
-        return bookingService.generateInvoice(id);
+    public ResponseEntity<String> getInvoice(
+            @PathVariable Long id,
+            HttpServletRequest request) {
+
+        Booking booking = bookingService.getBookingById(id);
+
+        AuthUser user = AuthUser.from(request);
+        if (user == null || !user.canAccessBooking(booking.getCustomerEmail())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        return ResponseEntity.ok(bookingService.generateInvoice(id));
     }
 
     // DOWNLOAD INVOICE PDF
@@ -191,10 +218,7 @@ public class BookingController {
         Booking booking = bookingService.getBookingById(id);
 
         AuthUser user = AuthUser.from(request);
-        if (user == null
-                || (!user.isAdmin()
-                    && (booking.getCustomerEmail() == null
-                        || !booking.getCustomerEmail().trim().equalsIgnoreCase(user.email())))) {
+        if (user == null || !user.canAccessBooking(booking.getCustomerEmail())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 

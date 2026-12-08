@@ -6,6 +6,8 @@ import com.yrdtaxi.model.Booking;
 import com.yrdtaxi.model.Rating;
 import com.yrdtaxi.repository.BookingRepository;
 import com.yrdtaxi.repository.RatingRepository;
+import com.yrdtaxi.exception.ApiException;
+import com.yrdtaxi.security.AuthUser;
 
 import java.util.List;
 
@@ -21,7 +23,7 @@ public class RatingService {
     @Autowired
     private BookingRepository bookingRepo;
 
-    public Rating save(RatingRequest request) {
+    public Rating save(RatingRequest request, AuthUser caller) {
 
         if (request.getStars() < 1 || request.getStars() > 5) {
             throw new RuntimeException("Rating must be between 1 and 5");
@@ -29,6 +31,11 @@ public class RatingService {
 
         Booking booking = bookingRepo.findById(request.getBookingId())
                 .orElseThrow(() -> new RuntimeException("Booking not found"));
+
+        // Customers may only rate their own trips.
+        if (caller == null || !caller.canAccessBooking(booking.getCustomerEmail())) {
+            throw ApiException.forbidden("You can only rate your own bookings");
+        }
 
         if (!Boolean.TRUE.equals(booking.getPaid())) {
             throw new RuntimeException("Please complete payment before rating");
