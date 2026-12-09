@@ -9,6 +9,7 @@ import com.yrdtaxi.security.AccessRules;
 import com.yrdtaxi.security.AuthUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -40,8 +41,10 @@ class AccountServiceTest {
         ReflectionTestUtils.setField(service, "userRepo", userRepo);
         ReflectionTestUtils.setField(service, "bookingRepo", bookingRepo);
         ReflectionTestUtils.setField(service, "otpService", otpService);
+        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
+        ReflectionTestUtils.setField(service, "passwordEncoder", encoder);
 
-        account = user(1L, null, "old@example.com", "hash");
+        account = user(1L, null, "old@example.com", encoder.encode("secret123"));
         when(userRepo.findById(1L)).thenReturn(Optional.of(account));
         when(userRepo.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -58,7 +61,7 @@ class AccountServiceTest {
 
     @Test
     void addsVerifiedMobile() {
-        User saved = service.addPhone(caller, "+91 98765 43210", "123456");
+        User saved = service.savePhone(caller, "+91 98765 43210", "123456", null);
 
         verify(otpService).verify("9876543210", "123456");
         assertEquals("9876543210", saved.getPhone());
@@ -69,7 +72,7 @@ class AccountServiceTest {
     void wrongCodeSavesNothing() {
         doThrow(ApiException.badRequest("Wrong verification code.")).when(otpService).verify(any(), any());
 
-        assertThrows(ApiException.class, () -> service.addPhone(caller, "9876543210", "000000"));
+        assertThrows(ApiException.class, () -> service.savePhone(caller, "9876543210", "000000", null));
         assertNull(account.getPhone());
         verify(userRepo, never()).save(any());
     }
@@ -84,7 +87,7 @@ class AccountServiceTest {
         b2.setCustomerUserId(7L);
         when(bookingRepo.findByCustomerUserId(7L)).thenReturn(List.of(b1, b2));
 
-        service.addPhone(caller, "9876543210", "123456");
+        service.savePhone(caller, "9876543210", "123456", null);
 
         assertEquals(1L, b1.getCustomerUserId());
         assertEquals(1L, b2.getCustomerUserId());
@@ -98,23 +101,66 @@ class AccountServiceTest {
         when(userRepo.findByPhone("9876543210")).thenReturn(user(8L, "9876543210", "x@example.com", "hash"));
 
         ApiException e = assertThrows(ApiException.class,
-                () -> service.sendAddPhoneCode(caller, "9876543210"));
+                () -> service.sendPhoneCode(caller, "9876543210", null));
         assertEquals(409, e.getStatus().value());
         verify(otpService, never()).send(any());
     }
 
+    // ---------- changing an existing mobile ----------
+
     @Test
-    void accountThatAlreadyHasAMobileIsRefused() {
+    void changingNeedsTheCurrentPasswordBeforeAnySms() {
         account.setPhone("9000000000");
 
-        assertEquals(409, assertThrows(ApiException.class,
-                () -> service.sendAddPhoneCode(caller, "9876543210")).getStatus().value());
+        assertEquals(403, assertThrows(ApiException.class,
+                () -> service.sendPhoneCode(caller, "9876543210", null)).getStatus().value());
+        assertEquals(403, assertThrows(ApiException.class,
+                () -> service.sendPhoneCode(caller, "9876543210", "wrong")).getStatus().value());
+        verify(otpService, never()).send(any());
+
+        service.sendPhoneCode(caller, "9876543210", "secret123");
+        verify(otpService).send("9876543210");
+    }
+
+    @Test
+    void changeSavesNewMobileAndKeepsOldNumbersBookings() {
+        account.setPhone("9000000000");
+        Booking legacy = new Booking(); // made with the old number before profiles existed
+        legacy.setCustomerPhone("+91 90000 00000");
+        Booking someoneElses = new Booking(); // same old number, but linked to another profile
+        someoneElses.setCustomerUserId(42L);
+        when(bookingRepo.findByCustomerPhoneIn(any())).thenReturn(List.of(legacy, someoneElses));
+
+        User saved = service.savePhone(caller, "9876543210", "123456", "secret123");
+
+        assertEquals("9876543210", saved.getPhone());
+        assertEquals(1L, legacy.getCustomerUserId());
+        assertEquals(42L, someoneElses.getCustomerUserId());
+        verify(bookingRepo).saveAll(List.of(legacy));
+    }
+
+    @Test
+    void changeWithWrongPasswordSavesNothing() {
+        account.setPhone("9000000000");
+
+        assertThrows(ApiException.class,
+                () -> service.savePhone(caller, "9876543210", "123456", "wrong"));
+        assertEquals("9000000000", account.getPhone());
+        verify(otpService, never()).verify(any(), any());
+    }
+
+    @Test
+    void sameNumberIsRefused() {
+        account.setPhone("9876543210");
+
+        assertEquals(400, assertThrows(ApiException.class,
+                () -> service.sendPhoneCode(caller, "98765 43210", "secret123")).getStatus().value());
     }
 
     @Test
     void invalidMobileIsRefused() {
         assertEquals(400, assertThrows(ApiException.class,
-                () -> service.sendAddPhoneCode(caller, "12345")).getStatus().value());
+                () -> service.sendPhoneCode(caller, "12345", null)).getStatus().value());
     }
 
     @Test

@@ -37,6 +37,10 @@ public class RateLimiter {
     public static final Limit OTP_PER_PHONE_HOUR = new Limit("otp-phone-hour", 5, Duration.ofHours(1));
     public static final Limit OTP_PER_PHONE_DAY = new Limit("otp-phone-day", 10, Duration.ofDays(1));
 
+    // Add/change mobile on an account (send code + save, together): also caps
+    // current-password guesses from a device that is left logged in.
+    public static final Limit ACCOUNT_PHONE_PER_USER_HOUR = new Limit("account-phone-user-hour", 10, Duration.ofHours(1));
+
     private static final int CLEANUP_EVERY = 1000;
 
     private final Map<String, Deque<Instant>> hits = new ConcurrentHashMap<>();

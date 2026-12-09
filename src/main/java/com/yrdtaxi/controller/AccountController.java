@@ -29,14 +29,19 @@ public class AccountController {
     @Autowired
     private JwtService jwtService;
 
-    /** { phone } → sends a code to add this mobile to an account that has none. */
+    /**
+     * { phone, currentPassword? } → sends a code to the new mobile.
+     * currentPassword is required when the account already has a mobile (change).
+     */
     @PostMapping("/phone/send-otp")
-    public Map<String, Object> sendAddPhoneCode(
+    public Map<String, Object> sendPhoneCode(
             @RequestBody Map<String, String> body,
             HttpServletRequest request) {
 
-        String raw = body == null ? null : body.get("phone");
+        AuthUser caller = AuthUser.from(request);
+        String raw = value(body, "phone");
 
+        limitPerAccount(caller);
         // Same limits as registration codes (each one is an SMS).
         rateLimiter.check(RateLimiter.OTP_PER_IP_HOUR, RateLimiter.clientKey(request));
         String phone = PhoneNumbers.normalize(raw);
@@ -45,7 +50,7 @@ public class AccountController {
             rateLimiter.check(RateLimiter.OTP_PER_PHONE_DAY, phone);
         }
 
-        accountService.sendAddPhoneCode(AuthUser.from(request), raw);
+        accountService.sendPhoneCode(caller, raw, value(body, "currentPassword"));
 
         Map<String, Object> res = new HashMap<>();
         res.put("message", "Verification code sent to " + phone);
@@ -53,22 +58,26 @@ public class AccountController {
     }
 
     /**
-     * { phone, otp } → saves the mobile. Returns the account details and a new
-     * token (the token carries the verified mobile, used to find the customer's
-     * bookings), in the same shape as login.
+     * { phone, otp, currentPassword? } → adds or changes the mobile. Returns the
+     * account details and a new token (the token carries the verified mobile, used
+     * to find the customer's bookings), in the same shape as login.
      */
     @PutMapping("/phone")
-    public Map<String, Object> addPhone(
+    public Map<String, Object> savePhone(
             @RequestBody Map<String, String> body,
             HttpServletRequest request) {
 
-        User user = accountService.addPhone(
-                AuthUser.from(request),
-                body == null ? null : body.get("phone"),
-                body == null ? null : body.get("otp"));
+        AuthUser caller = AuthUser.from(request);
+        limitPerAccount(caller);
+
+        User user = accountService.savePhone(
+                caller,
+                value(body, "phone"),
+                value(body, "otp"),
+                value(body, "currentPassword"));
 
         Map<String, Object> res = new HashMap<>();
-        res.put("message", "Mobile number added");
+        res.put("message", "Mobile number saved");
         res.put("id", user.getId());
         res.put("name", user.getName());
         res.put("email", user.getEmail());
@@ -76,5 +85,15 @@ public class AccountController {
         res.put("role", user.getRole());
         res.put("token", jwtService.generateToken(user));
         return res;
+    }
+
+    private void limitPerAccount(AuthUser caller) {
+        if (caller != null && caller.id() != null) {
+            rateLimiter.check(RateLimiter.ACCOUNT_PHONE_PER_USER_HOUR, String.valueOf(caller.id()));
+        }
+    }
+
+    private static String value(Map<String, String> body, String key) {
+        return body == null ? null : body.get(key);
     }
 }
