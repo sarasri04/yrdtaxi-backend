@@ -13,7 +13,9 @@ import lombok.EqualsAndHashCode;
 @Table(name = "bookings")
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
+// No @AllArgsConstructor: Jackson 3 (Spring Boot 4) would use it to read request JSON
+// and pass null for every field the request leaves out, which fails on the
+// primitive double fields ("Cannot map null into type double").
 public class Booking {
 
     @Id
@@ -34,6 +36,11 @@ public class Booking {
     private String customerName;
     private String customerPhone;
     private String customerEmail;
+
+    // Customer profile (users.id) this booking belongs to; set by the server only
+    // (CustomerProfileService), never read from request JSON.
+    @JsonIgnore
+    private Long customerUserId;
 
     // 🚗 Trip
     private String tripType; // ONEWAY / ROUND

@@ -73,8 +73,14 @@ public final class AccessRules {
             rule("GET", "/api/drivers/location", PUBLIC),
             rule("GET", "/api/drivers/{id}/location", PUBLIC),
             rule("GET", "/api/drivers/{id}/rating", PUBLIC),
+            // booking-form autofill by mobile: name + masked email only
+            rule("GET", "/api/customers/lookup", PUBLIC),
 
             // CUSTOMER AND ADMIN
+            // (must stay above the ADMIN-only GET /api/bookings/{id})
+            rule("GET", "/api/bookings/mine", CUSTOMER),
+            // add a mobile to the caller's own account (AccountController)
+            rule(null, "/api/account/**", CUSTOMER),
             rule("GET", "/api/bookings/customer/**", CUSTOMER),
             rule("GET", "/api/bookings/{id}/invoice", CUSTOMER),
             // controller checks a customer only gets their own invoice (by email)

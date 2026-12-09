@@ -54,6 +54,8 @@ public class JwtService {
                 .claim("uid", user.getId())
                 .claim("name", user.getName())
                 .claim("role", user.getRole())
+                // only OTP-verified mobiles are stored on accounts that can log in
+                .claim("phone", user.getPhone())
                 .setIssuedAt(now)
                 .setExpiration(new Date(now.getTime() + expirationMs))
                 .signWith(key, SignatureAlgorithm.HS256)
@@ -75,7 +77,8 @@ public class JwtService {
                     uid == null ? null : uid.longValue(),
                     claims.getSubject(),
                     claims.get("name", String.class),
-                    claims.get("role", String.class));
+                    claims.get("role", String.class),
+                    claims.get("phone", String.class));
         } catch (JwtException | IllegalArgumentException e) {
             return null;
         }

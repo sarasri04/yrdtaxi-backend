@@ -104,6 +104,30 @@ class DriverTripFlowTest {
         assertEquals(Set.of("DRIVER", "ADMIN"), AccessRules.rolesFor("GET", "/api/drivers/me"));
     }
 
+    @Test
+    void customerProfileRoutes() {
+        assertEquals(Set.of("CUSTOMER", "ADMIN"), AccessRules.rolesFor("GET", "/api/bookings/mine"));
+        assertEquals(Set.of("ADMIN"), AccessRules.rolesFor("GET", "/api/bookings/5"));
+        assertTrue(AccessRules.rolesFor("GET", "/api/customers/lookup").isEmpty());
+        assertTrue(AccessRules.rolesFor("POST", "/api/auth/register/send-otp").isEmpty());
+    }
+
+    @Test
+    void customerSeesBookingsLinkedToProfileOrVerifiedMobile() {
+        AuthUser cust = new AuthUser(20L, null, "Cust", "CUSTOMER", "9876543210");
+        Booking linked = new Booking();
+        linked.setCustomerUserId(20L);
+        Booking byMobile = new Booking();
+        byMobile.setCustomerPhone("+91 98765 43210");
+        Booking other = new Booking();
+        other.setCustomerPhone("9000000000");
+        other.setCustomerUserId(21L);
+
+        assertTrue(cust.canAccessBooking(linked));
+        assertTrue(cust.canAccessBooking(byMobile));
+        assertFalse(cust.canAccessBooking(other));
+    }
+
     // ---------- ownership ----------
 
     @Test
@@ -205,10 +229,10 @@ class DriverTripFlowTest {
     @Test
     void customerCanAccessOnlyOwnBookings() {
         AuthUser cust = new AuthUser(20L, "c@example.com", "Cust", "CUSTOMER");
-        assertTrue(cust.canAccessBooking(" C@Example.com "));
-        assertFalse(cust.canAccessBooking("someone@example.com"));
-        assertFalse(cust.canAccessBooking(null));
-        assertTrue(admin.canAccessBooking("someone@example.com"));
+        assertTrue(cust.ownsEmail(" C@Example.com "));
+        assertFalse(cust.ownsEmail("someone@example.com"));
+        assertFalse(cust.ownsEmail(null));
+        assertTrue(admin.ownsEmail("someone@example.com"));
     }
 
     // ---------- earnings ----------

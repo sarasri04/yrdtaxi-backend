@@ -89,7 +89,8 @@ private AuthUser readUser(HttpServletRequest request) {
             user.id(),
             user.email(),
             user.name(),
-            role
+            role,
+            user.phone()
     );
 }
 

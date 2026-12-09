@@ -33,7 +33,7 @@ public class RatingService {
                 .orElseThrow(() -> new RuntimeException("Booking not found"));
 
         // Customers may only rate their own trips.
-        if (caller == null || !caller.canAccessBooking(booking.getCustomerEmail())) {
+        if (caller == null || !caller.canAccessBooking(booking)) {
             throw ApiException.forbidden("You can only rate your own bookings");
         }
 

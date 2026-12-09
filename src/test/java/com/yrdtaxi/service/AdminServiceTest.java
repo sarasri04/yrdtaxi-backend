@@ -250,10 +250,34 @@ class AdminServiceTest {
     }
 
     @Test
+    void autoCreatedProfileIsListedOnceAsGuestWithItsBookings() {
+        User p = new User();
+        p.setId(5L);
+        p.setName("Kumar");
+        p.setPhone("9123456789");
+        p.setRole("CUSTOMER"); // no email, no password
+        when(userRepo.findByRole("CUSTOMER")).thenReturn(List.of(p));
+
+        Booking a = booking(1L, "COMPLETED");
+        a.setCustomerUserId(5L);
+        a.setCustomerPhone("9123456789");
+        Booking old = booking(2L, "CANCELLED"); // before profiles: matched by mobile
+        old.setCustomerPhone("+91 91234 56789");
+
+        List<Map<String, Object>> customers = service.getCustomers();
+
+        assertEquals(1, customers.size());
+        assertEquals(false, customers.get(0).get("registered"));
+        assertEquals(2, customers.get(0).get("bookings"));
+    }
+
+    @Test
     void customersMergeAccountsAndGuestBookings() {
         User u = new User();
         u.setName("Priya");
+        u.setId(1L);
         u.setEmail("priya@example.com");
+        u.setPassword("hash"); // has a login
         u.setRole("CUSTOMER");
         when(userRepo.findByRole("CUSTOMER")).thenReturn(List.of(u));
 

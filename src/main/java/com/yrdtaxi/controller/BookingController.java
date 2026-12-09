@@ -39,15 +39,9 @@ public class BookingController {
     @PostMapping
     public Booking createBooking(@RequestBody Booking booking, HttpServletRequest request) {
 
-        // A logged-in customer's booking is always linked to their account email,
-        // so it appears in (and only in) their own My Bookings / Invoices.
-        AuthUser caller = AuthUser.from(request);
-        if (caller != null && "CUSTOMER".equals(caller.role()) && caller.email() != null) {
-            booking.setCustomerEmail(caller.email().trim());
-        }
-
-        // Save booking first
-        Booking savedBooking = bookingService.createBooking(booking);
+        // Save booking first, linked to the customer's profile (a logged-in
+        // customer's own; a guest's is found by mobile, or created on first booking).
+        Booking savedBooking = bookingService.createBookingFor(booking, AuthUser.from(request));
 
         // Notify admin after successful save
         try {
@@ -148,6 +142,19 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.getBookingsByPhone(phone));
     }
 
+    // MY BOOKINGS (logged-in customer): linked to their profile, or made with their
+    // account email or their verified mobile. Used by My Bookings and Invoices.
+    @GetMapping("/mine")
+    public ResponseEntity<?> getMyBookings(HttpServletRequest request) {
+
+        AuthUser user = AuthUser.from(request);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Please log in to continue");
+        }
+
+        return ResponseEntity.ok(bookingService.getBookingsForCustomer(user));
+    }
+
     // BOOKINGS BY CUSTOMER EMAIL
     // Customers may only list their own bookings; admins may list anyone's.
     @GetMapping("/customer/email/{email}")
@@ -157,7 +164,7 @@ public class BookingController {
 
         AuthUser user = AuthUser.from(request);
 
-        if (user == null || !user.canAccessBooking(email)) {
+        if (user == null || !user.ownsEmail(email)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body("You can only view your own bookings");
         }
@@ -201,7 +208,7 @@ public class BookingController {
         Booking booking = bookingService.getBookingById(id);
 
         AuthUser user = AuthUser.from(request);
-        if (user == null || !user.canAccessBooking(booking.getCustomerEmail())) {
+        if (user == null || !user.canAccessBooking(booking)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
@@ -218,7 +225,7 @@ public class BookingController {
         Booking booking = bookingService.getBookingById(id);
 
         AuthUser user = AuthUser.from(request);
-        if (user == null || !user.canAccessBooking(booking.getCustomerEmail())) {
+        if (user == null || !user.canAccessBooking(booking)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 

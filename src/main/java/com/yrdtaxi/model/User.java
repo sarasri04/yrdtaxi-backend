@@ -16,9 +16,28 @@ public class User {
 
     private String name;
     private String email;
+
+    // 10-digit mobile (PhoneNumbers.normalize). One profile per number.
+    // Set by OTP-verified registration, or by a guest's first booking (a profile
+    // without password: it cannot log in until the owner registers with an OTP).
+    @Column(unique = true)
+    private String phone;
+
     @JsonIgnore
     private String password;
     private String role;
+
+	public String getPhone() {
+		return phone;
+	}
+	public void setPhone(String phone) {
+		this.phone = phone;
+	}
+	/** False for profiles created automatically from a guest booking. */
+	@JsonIgnore
+	public boolean hasPassword() {
+		return password != null && !password.isEmpty();
+	}
 	public Long getId() {
 		return id;
 	}

@@ -473,35 +473,46 @@ public class AdminService {
     }
 
     /**
-     * Customers = registered CUSTOMER accounts plus everyone who booked
-     * (guest bookings included), merged by email, else by phone.
+     * Customers = CUSTOMER profiles (registered accounts and profiles auto-created
+     * from guest bookings) plus older guest bookings without a profile, merged by
+     * profile, else email, else phone. "registered" = the customer has a login.
      */
     public List<Map<String, Object>> getCustomers() {
 
         Map<String, Map<String, Object>> byKey = new LinkedHashMap<>();
+        Map<String, String> emailToKey = new HashMap<>();
+        Map<String, String> phoneToKey = new HashMap<>();
 
         for (User u : userRepo.findByRole("CUSTOMER")) {
             Map<String, Object> c = newCustomer();
             c.put("name", u.getName());
             c.put("email", u.getEmail());
-            c.put("registered", true);
-            byKey.put("e:" + clean(u.getEmail()).toLowerCase(Locale.ROOT), c);
+            c.put("phone", u.getPhone());
+            c.put("registered", u.hasPassword());
+            String key = "u:" + u.getId();
+            byKey.put(key, c);
+            String email = clean(u.getEmail()).toLowerCase(Locale.ROOT);
+            if (!email.isEmpty()) emailToKey.putIfAbsent(email, key);
+            String phone = phoneKey(u.getPhone());
+            if (!phone.isEmpty()) phoneToKey.putIfAbsent(phone, key);
         }
-
-        Map<String, String> phoneToKey = new HashMap<>();
 
         for (Booking b : bookingRepo.findAll()) {
             String email = clean(b.getCustomerEmail()).toLowerCase(Locale.ROOT);
             String phone = phoneKey(b.getCustomerPhone());
 
             String key = null;
-            if (!email.isEmpty() && byKey.containsKey("e:" + email)) key = "e:" + email;
+            if (b.getCustomerUserId() != null && byKey.containsKey("u:" + b.getCustomerUserId())) {
+                key = "u:" + b.getCustomerUserId();
+            }
+            else if (!email.isEmpty() && emailToKey.containsKey(email)) key = emailToKey.get(email);
             else if (!phone.isEmpty() && phoneToKey.containsKey(phone)) key = phoneToKey.get(phone);
             else if (!email.isEmpty()) key = "e:" + email;
             else if (!phone.isEmpty()) key = "p:" + phone;
             else continue;
 
             Map<String, Object> c = byKey.computeIfAbsent(key, k -> newCustomer());
+            if (!email.isEmpty()) emailToKey.putIfAbsent(email, key);
             if (!phone.isEmpty()) phoneToKey.putIfAbsent(phone, key);
 
             if (c.get("name") == null) c.put("name", b.getCustomerName());

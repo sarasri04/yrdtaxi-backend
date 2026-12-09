@@ -31,6 +31,9 @@ public class BookingService {
     @Autowired
     private SmsService smsService;
 
+    @Autowired
+    private CustomerProfileService customerProfileService;
+
 
     // ============================================================
     // YRD TAXI FARE SETTINGS
@@ -73,6 +76,17 @@ public class BookingService {
     // ============================================================
     // CREATE BOOKING
     // ============================================================
+
+    /**
+     * Booking from the booking form: links it to the customer's profile (created
+     * on a guest's first booking) and saves it. One transaction, so a booking that
+     * fails validation doesn't leave a new profile behind.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Booking createBookingFor(Booking booking, AuthUser caller) {
+        customerProfileService.attachCustomer(booking, caller);
+        return createBooking(booking);
+    }
 
     public Booking createBooking(Booking booking) {
 
@@ -695,6 +709,24 @@ public class BookingService {
     }
 
 
+    /** The logged-in customer's bookings (profile, email or verified mobile), newest first. */
+    public List<Booking> getBookingsForCustomer(AuthUser caller) {
+
+        String email = caller.email() == null || caller.email().isBlank()
+                ? "-" // matches no booking
+                : caller.email().trim();
+
+        String phone = com.yrdtaxi.util.PhoneNumbers.normalize(caller.phone());
+
+        List<String> phones = phone == null
+                ? List.of("-")
+                : com.yrdtaxi.util.PhoneNumbers.storedVariants(phone);
+
+        return bookingRepo.findForCustomer(
+                caller.id() == null ? -1L : caller.id(), email, phones);
+    }
+
+
     // ============================================================
     // STATUS
     // ============================================================
@@ -917,7 +949,7 @@ public class BookingService {
                         );
 
         // Customers may only cancel their own bookings.
-        if (caller == null || !caller.canAccessBooking(booking.getCustomerEmail())) {
+        if (caller == null || !caller.canAccessBooking(booking)) {
             throw ApiException.forbidden("You can only cancel your own bookings");
         }
 
