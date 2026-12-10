@@ -302,6 +302,14 @@ public class Booking {
 		this.customerEmail = customerEmail;
 	}
 
+	public Long getCustomerUserId() {
+		return customerUserId;
+	}
+
+	public void setCustomerUserId(Long customerUserId) {
+		this.customerUserId = customerUserId;
+	}
+
 	public String getTripType() {
 		return tripType;
 	}
